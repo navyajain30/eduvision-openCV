@@ -1,0 +1,9 @@
+opencv-python
+mediapipe
+ultralytics
+flask
+flask-socketio
+fpdf2
+numpy
+python-dotenv
+eventlet

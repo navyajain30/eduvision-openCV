@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+.env
+.venv/
+venv/
+
+# YOLO training runs
+runs/
+
+# Large model weights
+yolov8n.pt
+models/best.pt
+models/*.pt
+models/*.task
+
+# Images / snapshots
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.gif
+
+# Datasets (large, not for repo)
+datasets/
+
+# Reports (generated at runtime)
+reports/*.pdf
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Temp files
+train_model.py
+thread_frame.jpg
+test_frame.jpg

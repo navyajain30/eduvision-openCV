@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduVision — AI Classroom Monitor</title>
+  <meta name="description" content="EduVision: Dual-mode AI classroom monitoring — Exam malpractice detection and class engagement analysis powered by computer vision." />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3/dist/chartjs-plugin-annotation.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client/dist/socket.io.js"></script>
+</head>
+<body>
+
+<!-- ═══ MODE TOGGLE BAR (shared) ══════════════════════════════════════════ -->
+<div class="mode-toggle-bar">
+  <div class="mode-toggle">
+    <button id="exam-btn" class="mode-btn active" onclick="switchMode('exam')">
+      <span class="mode-icon">🔍</span> EXAM MODE
+    </button>
+    <button id="class-btn" class="mode-btn" onclick="switchMode('class')">
+      <span class="mode-icon">📊</span> CLASS MODE
+    </button>
+  </div>
+  <!-- ① SESSION TIMER -->
+  <div class="session-timer-wrap">
+    <span class="session-timer-label">SESSION</span>
+    <span class="session-timer" id="session-timer">00:00:00</span>
+  </div>
+</div>
+
+<!-- ═══ EXAM MODE ═══════════════════════════════════════════════════════════ -->
+<div id="exam-section" class="page-section">
+
+  <div class="top-bar">
+    <div class="top-bar-left">
+      <h1 class="page-title">Exam malpractice detector</h1>
+      <p class="page-subtitle">Live monitoring — detections appear in real time</p>
+    </div>
+    <div class="top-bar-right">
+      <div class="status-pill">
+        <span class="status-dot green-dot pulse"></span>
+        <span class="status-text">Live</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="two-col-layout">
+
+    <!-- LEFT COLUMN -->
+    <div class="left-col">
+
+      <!-- Video feed -->
+      <div class="card feed-card">
+        <div class="card-title">Live camera feed (OpenCV)</div>
+        <div class="video-wrapper">
+          <img id="video-feed" src="/video_feed" style="width:100%;border-radius:8px;" alt="Live camera feed" />
+          <div class="cam-overlay" id="cam-timestamp">CAM 01 — 00:00:00</div>
+        </div>
+        <!-- ② SNAPSHOT BUTTON -->
+        <div style="margin-top:10px;display:flex;align-items:center;gap:12px;">
+          <button class="snapshot-btn" id="snapshot-btn" onclick="takeSnapshot()">📸 Snapshot</button>
+          <span class="snapshot-status" id="snapshot-status"></span>
+        </div>
+      </div>
+
+      <!-- 2×2 metrics -->
+      <div class="metric-grid-2x2">
+        <div class="metric-card">
+          <div class="metric-label">ALERTS TODAY</div>
+          <div class="metric-value red" id="alerts-count">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">STUDENTS FLAGGED</div>
+          <div class="metric-value orange" id="flagged-count">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">EXAM DURATION</div>
+          <div class="metric-value white" id="exam-duration">0 min</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">ACTIVE CAMERAS</div>
+          <div class="metric-value white">1 / 1</div>
+        </div>
+      </div>
+
+      <!-- Alert log -->
+      <div class="card">
+        <div class="card-header-row">
+          <div class="card-title">Alert log</div>
+          <button class="ghost-btn" id="gen-report-btn" onclick="generateReport()">📄 Generate Report</button>
+        </div>
+        <div class="alert-log" id="alert-log">
+          <div class="alert-empty" id="alert-empty-msg">No alerts yet — monitoring in progress…</div>
+        </div>
+        <div id="report-link" style="display:none;margin-top:12px;">
+          <a id="report-download-link" href="#" class="download-link">⬇ Download Report</a>
+        </div>
+      </div>
+
+    </div><!-- /left-col -->
+
+    <!-- RIGHT COLUMN -->
+    <div class="right-col">
+
+      <!-- Violation breakdown -->
+      <div class="card">
+        <div class="card-title">Violation breakdown</div>
+        <div class="violation-list">
+          <div class="violation-row">
+            <div class="violation-header">
+              <span class="viol-label">Phone detected</span>
+              <span class="viol-count" id="v-phone">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill red-bar" id="bar-phone" style="width:0%"></div></div>
+          </div>
+          <div class="violation-row">
+            <div class="violation-header">
+              <span class="viol-label">Head turned</span>
+              <span class="viol-count" id="v-head">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill orange-bar" id="bar-head" style="width:0%"></div></div>
+          </div>
+          <div class="violation-row">
+            <div class="violation-header">
+              <span class="viol-label">Hand gesture</span>
+              <span class="viol-count" id="v-hand">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill orange-bar" id="bar-hand" style="width:0%"></div></div>
+          </div>
+          <div class="violation-row">
+            <div class="violation-header">
+              <span class="viol-label">Chit detected</span>
+              <span class="viol-count" id="v-chit">0</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill purple-bar" id="bar-chit" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Flagged students -->
+      <div class="card">
+        <div class="card-title">Flagged students</div>
+        <div id="flagged-list">
+          <div class="alert-empty" id="flagged-empty-msg">No violations detected yet</div>
+        </div>
+      </div>
+
+      <!-- ③ SEAT MAP -->
+      <div class="card">
+        <div class="card-title">Seat map
+          <span class="seat-legend">
+            <span class="seat-legend-dot" style="background:#374151"></span>Clear
+            <span class="seat-legend-dot" style="background:#d97706"></span>1–2 violations
+            <span class="seat-legend-dot" style="background:#ef4444"></span>3+ violations
+          </span>
+        </div>
+        <!-- Column headers 1-6 -->
+        <div class="seat-col-headers">
+          <span></span>
+          <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+        </div>
+        <div class="seat-map-grid" id="seat-map">
+          <!-- Populated by JS on first stats event -->
+        </div>
+      </div>
+
+      <!-- ④ CONFIDENCE SLIDER -->
+      <div class="card">
+        <div class="card-title">Detection confidence threshold</div>
+        <div class="slider-row">
+          <span class="slider-label">High sensitivity<br><small>0.30</small></span>
+          <input type="range" id="conf-slider" class="conf-slider"
+                 min="0.3" max="0.9" step="0.05" value="0.4"
+                 oninput="onSliderInput(this.value)">
+          <span class="slider-label" style="text-align:right">Low sensitivity<br><small>0.90</small></span>
+        </div>
+        <div class="slider-value-row">
+          <span class="slider-value-label">Current threshold:</span>
+          <span class="slider-value-num" id="conf-slider-val">0.40</span>
+        </div>
+      </div>
+
+    </div><!-- /right-col -->
+  </div><!-- /two-col-layout -->
+</div><!-- /exam-section -->
+
+
+<!-- ═══ CLASS MODE ═══════════════════════════════════════════════════════════ -->
+<div id="class-section" class="page-section" style="display:none">
+
+  <div class="top-bar">
+    <div class="top-bar-left">
+      <h1 class="page-title">AI classroom engagement analyzer</h1>
+      <p class="page-subtitle">Live monitoring — face detection populates student states in real time</p>
+    </div>
+    <div class="top-bar-right">
+      <div class="status-pill">
+        <span class="status-dot blue-dot pulse-blue"></span>
+        <span class="status-text">Recording</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="metric-grid-4">
+    <div class="metric-card">
+      <div class="metric-label">CLASS ATTENTION</div>
+      <div class="metric-value green" id="attention-pct">—</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">DISENGAGED</div>
+      <div class="metric-value red" id="disengaged-count">0</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">ON PHONE</div>
+      <div class="metric-value orange" id="on-phone-count">0</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">LECTURE MINUTE</div>
+      <div class="metric-value white" id="lecture-min">0</div>
+    </div>
+  </div>
+
+  <div class="card graph-card">
+    <div class="card-title">Class attention over time — live from webcam</div>
+    <div class="chart-container">
+      <canvas id="attention-chart"></canvas>
+    </div>
+    <div class="insight-box">
+      <span class="insight-text" id="insight-text">
+        Waiting for data — attention scores will appear as the session progresses.
+      </span>
+    </div>
+  </div>
+
+  <div class="class-bottom-row">
+    <div class="card student-states-card">
+      <div class="card-title">Student states right now</div>
+      <div class="student-grid" id="student-grid">
+        <div class="alert-empty">Waiting for face detections…</div>
+      </div>
+    </div>
+    <div class="card topic-card">
+      <div class="card-title">Session engagement summary</div>
+      <div class="topic-list" id="session-summary-list">
+        <div class="alert-empty">Summary builds as session runs…</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /class-section -->
+
+<script src="/static/js/dashboard.js"></script>
+</body>
+</html>
